@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Windows support: the Cableguys data folder (`%APPDATA%\Cableguys\ShaperBox3\`), plugin path (`C:\Program Files\Common Files\VST3\ShaperBox 3.vst3`), and DAW-running detection (via `tasklist` instead of `ps`) now resolve per-platform.
+- CI now also runs the test suite on `windows-latest`.
+
+### Fixed
+- Console output on Windows no longer crashes on preset names containing non-ASCII characters (the default console codepage can't encode them); stdout/stderr are now reconfigured to UTF-8.
+- DAW-running detection now recognizes `FL64.exe`, FL Studio's actual Windows process name — previously only "fl studio" was matched, which never appears verbatim on Windows.
+
 ## [0.2.0]
 
 ### Changed

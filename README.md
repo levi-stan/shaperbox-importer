@@ -7,9 +7,9 @@
 [![CI](https://github.com/PhillipAmend/shaperbox-importer/actions/workflows/ci.yml/badge.svg)](https://github.com/PhillipAmend/shaperbox-importer/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/pypi/pyversions/shaperbox-importer.svg)](https://pypi.org/project/shaperbox-importer/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)]()
+[![Platform: macOS | Windows](https://img.shields.io/badge/platform-macOS%20%7C%20Windows-lightgrey.svg)]()
 
-Bulk-import preset packs into Cableguys [ShaperBox 3](https://www.cableguys.com/shaperbox.html) on macOS — without clicking through `Load FXP → Save preset` for every single file.
+Bulk-import preset packs into Cableguys [ShaperBox 3](https://www.cableguys.com/shaperbox.html) on macOS or Windows — without clicking through `Load FXP → Save preset` for every single file.
 
 ShaperBox 3 has no built-in bulk import. This tool hosts ShaperBox via [Pedalboard](https://github.com/spotify/pedalboard) so the plugin itself migrates each preset to its current internal format, then writes the result directly into ShaperBox's local SQLite DB and content-addressed `.dat` store. After running, the presets appear in the `MY PRESETS` tab on next launch.
 
@@ -20,15 +20,15 @@ ShaperBox 3 has no built-in bulk import. This tool hosts ShaperBox via [Pedalboa
 - Imports hundreds of presets in one go
 - Supports `.vstpreset` (VST3 preset files) and `.fst` (FL Studio plugin-state files)
 - Uses ShaperBox's own migration code via Pedalboard — version-correct output
-- Auto-backups your `~/Library/Cableguys/ShaperBox3/` folder before any writes
+- Auto-backups your Cableguys data folder before any writes (`~/Library/Cableguys/ShaperBox3/` on macOS, `%APPDATA%\Cableguys\ShaperBox3\` on Windows)
 - Refuses to run while a DAW is open (avoids DB lock)
 - Dry-run mode
 
 ## Requirements
 
-- macOS
+- macOS or Windows
 - Python 3.9+
-- ShaperBox 3 installed at `/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3`
+- ShaperBox 3 installed at its default location (`/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3` on macOS, `C:\Program Files\Common Files\VST3\ShaperBox 3.vst3` on Windows)
 - A valid ShaperBox 3 license (the plugin must initialize for migration to work)
 
 ## Install
@@ -96,13 +96,20 @@ open ShaperBox in your DAW to see the new presets in MY PRESETS.
 If something looks wrong, the script prints the backup path. To restore:
 
 ```sh
+# macOS
 rm -rf ~/Library/Cableguys/ShaperBox3
 mv ~/Library/Cableguys/ShaperBox3.backup-<timestamp> ~/Library/Cableguys/ShaperBox3
 ```
 
+```powershell
+# Windows
+Remove-Item -Recurse -Force "$env:APPDATA\Cableguys\ShaperBox3"
+Rename-Item "$env:APPDATA\Cableguys\ShaperBox3.backup-<timestamp>" ShaperBox3
+```
+
 ## How it works
 
-1. ShaperBox stores user presets in `~/Library/Cableguys/ShaperBox3/`:
+1. ShaperBox stores user presets in `~/Library/Cableguys/ShaperBox3/` on macOS (`%APPDATA%\Cableguys\ShaperBox3\` on Windows):
    - `presets.db` — SQLite with `presets`, `queue`, `packs`, `pack_positions`, `files1`, `info` tables.
    - Per-preset `.dat` files in a CAS layout (`<hash[0]>/<hash[1]>/<hash>.dat`), each containing `#zip#\0` + zlib-compressed JUCE `ValueTree`.
 2. The current state schema (version 75 in ShaperBox 3.6.x) differs from older saved presets — dropping older `.fxp`/`.vstpreset` bytes in directly doesn't work because internal modules (`LimiterState`, `PitchState`, etc.) have evolved.
@@ -114,7 +121,7 @@ For `.fst` files, the embedded `#zip#` chunk is extracted from FL Studio's conta
 ## FAQ
 
 **Will this work on Windows or Linux?**
-No. The Cableguys data folder, plugin path, and DAW-detection heuristics are macOS-specific. PRs welcome.
+Windows, yes — the Cableguys data folder, plugin path, and DAW-detection heuristics are resolved per-platform. Linux isn't supported since ShaperBox 3 itself doesn't ship for Linux. PRs welcome for anything still rough on Windows.
 
 **Will it break in the next ShaperBox release?**
 Possibly. The schema is bumped occasionally. If imports stop showing up, the `CURRENT_DB_VERSION` constant in `cli.py` likely needs to be raised; the rest of the format has been stable for several major versions.

@@ -1,4 +1,4 @@
-"""Bulk-import preset packs into Cableguys ShaperBox 3 (macOS).
+"""Bulk-import preset packs into Cableguys ShaperBox 3 (macOS and Windows).
 
 ShaperBox has no built-in bulk import; you must Load FXP + Save preset for each
 one. This script bypasses that by hosting ShaperBox via Pedalboard, letting the
@@ -26,9 +26,29 @@ import time
 import zlib
 from collections import Counter
 
-DATA_DIR = pathlib.Path.home() / "Library/Cableguys/ShaperBox3"
+
+def _default_data_dir() -> pathlib.Path:
+    """Where ShaperBox stores presets.db + the .dat content store."""
+    if sys.platform == "win32":
+        appdata = os.environ.get("APPDATA")
+        base = pathlib.Path(appdata) if appdata else pathlib.Path.home() / "AppData/Roaming"
+        return base / "Cableguys/ShaperBox3"
+    return pathlib.Path.home() / "Library/Cableguys/ShaperBox3"
+
+
+def _default_plugin_path() -> pathlib.Path:
+    """Where the ShaperBox 3 VST3 is installed by default."""
+    if sys.platform == "win32":
+        program_files_common = (
+            os.environ.get("COMMONPROGRAMFILES") or r"C:\Program Files\Common Files"
+        )
+        return pathlib.Path(program_files_common) / "VST3/ShaperBox 3.vst3"
+    return pathlib.Path("/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3")
+
+
+DATA_DIR = _default_data_dir()
 DB_PATH = DATA_DIR / "presets.db"
-PLUGIN_PATH = pathlib.Path("/Library/Audio/Plug-Ins/VST3/ShaperBox 3.vst3")
+PLUGIN_PATH = _default_plugin_path()
 
 # ShaperBox 3 VST3 class ID (32 ASCII hex chars). Used when wrapping a raw
 # chunk in a synthetic .vstpreset to feed back through the plugin's loader.
@@ -46,6 +66,7 @@ CURRENT_DB_VERSION = 75
 
 DAW_PROCESS_HINTS = (
     "fl studio",
+    "fl64",  # FL Studio's actual Windows process name (FL64.exe)
     "ableton",
     "logic",
     "bitwig",
@@ -117,16 +138,30 @@ def cas_path(data_dir: pathlib.Path, h: str) -> pathlib.Path:
 # ---------------------------------------------------------------------------
 
 
-def check_daw_running() -> list[str]:
-    proc = subprocess.run(["ps", "ax", "-o", "comm="], capture_output=True, text=True)
+def _parse_tasklist_csv(output: str) -> list[str]:
+    """Pull the image-name column out of `tasklist /fo csv /nh` output."""
+    return [ln.split('","')[0].strip('"') for ln in output.splitlines() if ln]
+
+
+def _match_daw_hints(process_names: list[str]) -> list[str]:
     hits = []
-    for line in proc.stdout.splitlines():
+    for line in process_names:
         low = line.lower()
         for hint in DAW_PROCESS_HINTS:
             if hint in low and "shaperbox-import" not in low:
                 hits.append(line.strip())
                 break
     return hits
+
+
+def check_daw_running() -> list[str]:
+    if sys.platform == "win32":
+        proc = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True)
+        process_names = _parse_tasklist_csv(proc.stdout)
+    else:
+        proc = subprocess.run(["ps", "ax", "-o", "comm="], capture_output=True, text=True)
+        process_names = proc.stdout.splitlines()
+    return _match_daw_hints(process_names)
 
 
 def backup_data_dir(data_dir: pathlib.Path) -> pathlib.Path:
@@ -300,9 +335,7 @@ def run(
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="shaperbox-import",
-        description=(
-            "Bulk-import .vstpreset and .fst preset files into Cableguys ShaperBox 3 (macOS)."
-        ),
+        description=("Bulk-import .vstpreset and .fst preset files into Cableguys ShaperBox 3."),
     )
     p.add_argument(
         "folder",
@@ -339,6 +372,11 @@ def _version_string() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Windows consoles default to a legacy codepage (e.g. cp1252) that can't
+    # encode arbitrary preset names (Cyrillic, emoji, etc.); force UTF-8 output.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = build_parser()
     args = parser.parse_args(argv)
     return run(

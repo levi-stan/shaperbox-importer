@@ -1,4 +1,4 @@
-"""Bulk-import preset packs into Cableguys ShaperBox 3 on macOS."""
+"""Bulk-import preset packs into Cableguys ShaperBox 3 on macOS and Windows."""
 
 from .cli import main
 
